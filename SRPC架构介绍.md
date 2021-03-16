@@ -114,7 +114,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 另外，作为一个通信框架，srpc为了支持外部服务的调用和可扩展的控制逻辑，对各个切面进行了**模块化插件**的设计，以server收消息到到回复的一条线展开，架构图如下：
 
-<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-4.png" width = "880" height = "350" alt="srpc_module" align=center />
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-4.1.png" width = "880" height = "350" alt="srpc_module" align=center />
   
 任何模块的任务都会把具体执行方式交给一个任务，这是遵循workflow内部任务流的编程范式思想。
 
