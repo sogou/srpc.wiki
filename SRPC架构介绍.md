@@ -1,4 +1,3 @@
-# SRPC架构介绍 - Sogou基于Workflow的自研RPC框架
 
 srpc是sogou内部自研的基于Workflow项目做的RPC项目，通过解析部分IDL(接口描述文件)和进行代码生成，实现了与workflow底层通信框架的对接和非常简洁的用户接口，srpc整体代码量大约1万行，内部使用多种泛型编程的方式，实现纵向解耦合、横向可扩展，核心使用同一套代码，架构十分精巧美丽。以下是架构设计思路详解。
 
@@ -57,7 +56,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 刚才整体介绍里看到的层级很多，但是作为srpc的开发，需要知道的层级是以下三种：
 
-/////// pictures1 //////
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-1.jpg" width = "719" height = "520" alt="srpc_protocol_transport_hierarchy" align=center />
 
 ### 1. 接口描述文件层
 
@@ -73,7 +72,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 中间那列是具体的协议，我们实现了``Sogou-std``，``Baidu-std``和``Thrift-framed``，其中**Sogou-std**的协议如下：
 
-/////// pictures2 //////
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-protocol.jpg" width = "719" height = "280" alt="srpc_protocol" align=center />
 
 其中RPC的``service``名字和``method``名字等信息会的填到``meta``中，第三部分是完完整整的用户的IDL：具体的``request``/``response``的内容。
 
@@ -85,7 +84,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 第二列和第三列理论上是可以两两结合的，只需要第二列的具体RPC协议在发送时，把HTTP相关的内容进行特化，不要按照自己的协议去发，而按照HTTP需要的形式去发。HTTP需要什么？**URL**，**header**和**body**。
 
-我们把``service/method``拼到``URL``的host后面，接下来把具体协议的``meta``的内容按照HTTP可以识别的header key一项一项填进``header``里。 最后把具体``request``/``response``作为HTTP的``body``填好，发送出去。
+我们把``service``/``method``拼到``URL``的host后面，接下来把具体协议的``meta``的内容按照HTTP可以识别的header key一项一项填进``header``里。 最后把具体``request``/``response``作为HTTP的``body``填好，发送出去。
 
 我们除了HTTP + Baidu-std没有实现，其他两两结合一共实现出了5种网络通信协议：
 
@@ -103,9 +102,22 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 我们先看一下，把request通过method发送出去并处理response再回来的整件事情是怎么做的：
 
-/////// pictures3 //////
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-2.png" width = "900" height = "520" alt="srpc_one_round" align=center />    
+    
 
-这里可以更清楚地看到文章开头提到的各个层级，其中，压缩层、序列化层、协议层是互相解耦打通的，代码实现上非常统一，横向增加任何一种压缩算法或IDL或协议都不需要改动现有的代码～在做srpc的架构设计期间的工作基本可以总结为：不停地解耦。
+       
+这里可以更清楚地看到文章开头提到的各个层级，其中：
+
+压缩层、序列化层、协议层是互相解耦打通的，代码实现上非常统一，横向增加任何一种压缩算法或IDL或协议都不需要改动现有的代码～
+
+在做srpc的架构设计期间的工作基本可以总结为：不停地解耦。
+
+另外，作为一个通信框架，srpc为了支持外部服务的调用和可扩展的控制逻辑，对各个切面进行了**模块化插件**的设计，以server收消息到到回复的一条线展开，架构图如下：
+
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-4.png" width = "880" height = "350" alt="srpc_module" align=center />
+  
+任何模块的任务都会把具体执行方式交给一个任务，这是遵循workflow内部任务流的编程范式思想。
+
 
 ## 四、 代码生成
 
@@ -206,7 +218,7 @@ public:
 ```cpp
 //以下是自动生成的代码server.pb_skeleton.cc
 
-#include “xxxx.srpc.h"
+#include "xxxx.srpc.h"
 
 class ExamplePBServiceImpl : public ::example::ExamplePB::Service
 {
@@ -402,6 +414,10 @@ public:
 
 **其他系统资源**。rpc只是网络相关，而workflow包含了如计算和异步文件IO等资源，这些在打通了任务流之后，都可以为srpc所用。
 
-七、 写在最后
+## 七、 写在最后
 
-srpc写于2020年，其架构中有些细节比如离散内存的管理和模块化插件的做法暂时还不在本篇wiki中。项目组目前在服务层面上做一些拓展和调研，也在研究其生态项目。从用户使用和落地情况的良好反馈来看，我们非常有信心继续推进workflow与srpc的生态，建立起和大家一起学习一起进步的合作方式。
+随着srpc架构演进，使用到的泛型编程的方式有如下多种：
+
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-multi.png" width = "719" height = "370" alt="srpc_multi" align=center />
+
+srpc写于2020年，其架构中有些细节比如离散内存的管理、内存反射、模块化插件的具体做法暂时还不在本篇wiki中。项目组目前在服务层面上做一些拓展和调研，也在研究其生态项目。从用户使用和落地情况的良好反馈来看，我们非常有信心继续推进workflow与srpc的生态，建立起和大家一起学习一起进步的合作方式。
