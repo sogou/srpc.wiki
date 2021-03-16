@@ -67,6 +67,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 * thrift：IDL纯手工解析，用户使用srpc是不需要链thrift的库的 ！！！
 * protobuf：service的定义部分纯手工解析
+
 用户在写开发代码的时候，必定是请求一个method，拿着某种IDL填request，拿回同种IDL定义的response。
 
 **一种IDL决定了一种service。**
@@ -108,17 +109,17 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 <img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-2.png" width = "900" height = "520" alt="srpc_one_round" align=center />    
 
        
-这里，
+根据上图，
 
 可以更清楚地看到文章开头提到的各个层级，其中压缩层、序列化层、协议层是互相解耦打通的，代码实现上非常统一，横向增加任何一种压缩算法或IDL或协议都不需要改动现有的代码～
 
 在做srpc的架构设计期间的工作基本可以总结为：不停地解耦。
 
-另外，作为一个通信框架，srpc为了支持外部服务的调用和可扩展的控制逻辑，对各个切面进行了**模块化插件**的设计，以server收消息到回复的一条线展开，架构图如下：
+另外，作为一个通信框架，srpc为了支持外部服务的调用和可扩展的控制逻辑，对各个切面进行了**模块化插件**的设计。以server收消息到回复的一条线展开，模块化插件的架构图如下：
 
-<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-4.1.png" width = "880" height = "350" alt="srpc_module" align=center />
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-4.1.png" width = "790" height = "280" alt="srpc_module" align=center />
   
-任何插件化模块都会把具体执行方式交给一个任务，这是遵循workflow内部任务流的编程范式思想。
+插件如果需要使用，都提前需要注册，以做到不使用的模块无任何额外消耗。每个模块的内部实现都会把具体执行方式封装成一个任务，这是遵循workflow内部任务流的编程范式思想。
 
 
 ## 四、 代码生成
@@ -131,7 +132,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 我们说过，对于一个protobuf的service定义，或者thrift的全部内容，我们都选择了代码生成。这里以protobuf为例：
 
-```sh
+```cpp
 message EchoRequest
 {
     optional string message = 1;
@@ -150,7 +151,7 @@ service ExamplePB
 
 其实pb本身只需要配上：
 
-```sh
+```cpp
 option cc_generic_services = true;
 ```
 
@@ -188,7 +189,7 @@ thrift的话就更不用说了，请求与连接本身结合太紧密，不利�
 
 为了支持两种不同的IDL都可以顺利请求workflow，我们进行了代码生成，包括基本的``generator``->``parser``->``printer``，这部分风格代码比较C。需要编译完之后对IDL文件进行如下调用：
 
-```sh
+```cpp
 srpc_generator [protobuf|thrift] [proto_file|thrift_file] out_dir
 ```
 具体文件生成到``xxx.srpc.h``中，还是拿刚才protobuf的例子，srpc生成出来的代码如下：
@@ -257,8 +258,11 @@ class Service : public srpc::RPCService;
 class SRPCClient : public srpc::SRPCClient;
 class SRPCHttpClient : public srpc::SRPCHttpClient;
 class BRPCClient : public srpc::BRPCClient;
+```
+
 如果我们的IDL是thrift，那么会生成的xxxx.srpc.h就会有这些：
 
+```cpp
 // 由thrift生成的代码
 class Service : public srpc::RPCService;
 class SRPCClient : public srpc::SRPCClient;
@@ -369,7 +373,7 @@ static void echo_done(::example::EchoResponse *response, srpc::RPCContext *conte
 
 拿到``task``之后，需要填``request``并且**start**起来，这部分也是和workflow的做法一模一样的。
 
-这个接口最重要的意义是在于:** 我们通过client二级工厂创建出来的rpc，可以串到任何workflow的任务流图中，自动随流图执行被调起。**
+这个接口最重要的意义是在于: **我们通过client二级工厂创建出来的rpc，可以串到任何workflow的任务流图中，自动随流图执行被调起。**
 
 ### 5. 利用Context打通workflow任务流，以及异步server的做法
 
@@ -390,7 +394,9 @@ static void echo_done(::example::EchoResponse *response, srpc::RPCContext *conte
 SeriesWork *get_series() const;
 ```
 
-因此，我们在server的函数实现中，就可以往这个``series``后串别的``task``从而实现**异步server**了（server的reply时机为此series上所有任务跑完），也可以在我作为client的回调函数里继续往任务流后面串其他workflow任务。这应该是和现有的其他RPC相比最简单的异步server实现方式了。再以刚才的service为例做异步server：
+因此，我们在server的函数实现中，就可以往这个``series``后串别的``task``从而实现**异步server**了（server的reply时机为此series上所有任务跑完），也可以在我作为client的回调函数里继续往任务流后面串其他workflow任务。这应该是和现有的其他RPC相比最简单的异步server实现方式了。
+
+再以刚才的service为例做异步server：
 
 ```cpp
 class ExampleServiceImpl : public Example::Service
@@ -420,7 +426,7 @@ public:
 
 随着srpc架构演进，使用到的泛型编程的方式有如下多种：
 
-<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-multi.png" width = "719" height = "370" alt="srpc_multi" align=center />
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-multi.png" width = "790" height = "380" alt="srpc_multi" align=center />
 
-srpc写于2020年，其架构中有些细节比如离散内存的管理、内存反射、模块化插件的具体做法暂时还不在本篇wiki中。项目组目前在服务层面上做一些拓展和调研，也在研究其生态项目。从用户使用和落地情况的良好反馈来看，我们非常有信心继续推进workflow与srpc的生态，建立起和大家一起学习一起进步的合作方式。
+架构设计中有些其他细节比如离散内存的管理、内存反射、模块化插件的具体做法暂时还不在本篇wiki中。srpc项目目前在服务层面上做一些拓展和调研，也在研究相关的生态项目。从用户使用和落地情况的良好反馈来看，我们非常有信心继续推进workflow与srpc的生态，建立起和大家一起学习一起进步的合作方式。
 
