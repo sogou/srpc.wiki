@@ -42,12 +42,12 @@ srpc整体代码量大约1万行，内部使用多种泛型编程的方式，实
 * **IDL序列化**（protobuf/thrift serialization）
 * **数据组织** （protobuf/thrift/json）
 * **压缩**（none/gzip/zlib/snappy/lz4）
-* **协议** （Sogou-std/Baidu-std/Thrift-framed）
+* **协议** （Sogou-std/Baidu-std/Thrift-framed/TRPC）
 * **通信** （TCP/HTTP）
 
 以上各层级可以相互拼装，利用函数重载、派生子类实现父类接口和模版特化等多种多态方式，来实现内部使用同一套代码的高度复用，以后如果想架构升级，无论是中间再加一层、还是某层内横向添加一种内容都非常方便，整体设计比较精巧。
 
-且得益于workflow的性能，srpc本身的性能也很优异。srpc系统除了Sogou-std协议以外，同时实现了Baidu-std协议和Thrift-framed协议，同协议下与brpc系统和apache thrift系统进行了性能对比，吞吐性能领先，长尾性能与brpc各有优势但都比thrift强。
+且得益于workflow的性能，srpc本身的性能也很优异。srpc系统除了Sogou-std协议以外，同时实现了Baidu-std协议、Thrift-framed协议、腾讯的TRPC协议，同协议下与brpc系统和apache thrift系统进行了性能对比，吞吐性能领先，长尾性能与brpc各有优势但都比thrift强。
 
 srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已经稳定使用一段时间，并以其简单的接口让小伙伴们可以快速开发，且协助业务性能带来好几倍的提升。
 
@@ -59,7 +59,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 刚才整体介绍里看到的层级很多，但是作为srpc的开发，需要知道的层级是以下三种：
 
-<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-1.jpg" width = "719" height = "520" alt="srpc_protocol_transport_hierarchy" align=center />
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-1.1.1.png" width = "719" height = "520" alt="srpc_protocol_transport_hierarchy" align=center />
 
 ### 1. 接口描述文件层
 
@@ -74,7 +74,7 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 ### 2. RPC协议层
 
-中间那列是具体的协议，我们实现了``Sogou-std``，``Baidu-std``和``Thrift-framed``，其中**Sogou-std**的协议如下：
+中间那列是具体的协议，我们实现了``Sogou-std``，``Baidu-std``，``Thrift-framed``和``TRPC``，其中**Sogou-std**的协议如下：
 
 <img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-protocol.jpg" width = "719" height = "280" alt="srpc_protocol" align=center />
 
@@ -90,11 +90,12 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 
 我们把``service``/``method``拼到``URL``的host后面，接下来把具体协议的``meta``的内容按照HTTP可以识别的header key一项一项填进``header``里。 最后把具体``request``/``response``作为HTTP的``body``填好，发送出去。
 
-我们除了HTTP + Baidu-std没有实现，其他两两结合一共实现出了5种网络通信协议：
+我们除了HTTP + Baidu-std/TRPC没有实现，其他两两结合一共实现出了6种网络通信协议：
 
 * SRPCStd
 * SRPCHttp
 * BRPCStd
+* TRPC
 * ThriftBinaryFramed
 * ThriftBinaryHttp
 
@@ -258,6 +259,7 @@ class Service : public srpc::RPCService;
 class SRPCClient : public srpc::SRPCClient;
 class SRPCHttpClient : public srpc::SRPCHttpClient;
 class BRPCClient : public srpc::BRPCClient;
+class TRPCClient : public srpc::TRPCClient;
 ```
 
 如果我们的IDL是thrift，那么会生成的xxxx.srpc.h就会有这些：
@@ -273,7 +275,7 @@ class ThriftHttpClient : public srpc::ThriftHttpClient;
 
 可以看到，大家都是只有一个service，因为**service只与IDL相关**。
 
-然后对于不同的RPC协议（``SRPC``/``BRPC``/``Thrift``），如果有配套的通信协议（``TCP``/``HTTP``）实现，那么就会有一个对应的client。
+然后对于不同的RPC协议（``SRPC``/``BRPC``/``Thrift``/``TRPC``），如果有配套的通信协议（``TCP``/``HTTP``）实现，那么就会有一个对应的client。
 
 ### 4. service与server的N对M关系
 
@@ -289,6 +291,7 @@ int main()
     SRPCServer server_srpc;
     SRPCHttpServer server_srpc_http;
     BRPCServer server_brpc;
+    TRPCServer server_trpc;
     ThriftServer server_thrift;
 
     ExampleServiceImpl impl_pb;                   // 使用pb作为接口的service
@@ -299,11 +302,13 @@ int main()
     server_srpc_http.add_service(&impl_pb);       // srpc还可以同时提供TCP和Http服务
     server_srpc_http.add_service(&impl_thrift);
     server_brpc.add_service(&impl_pb);            // baidu-std协议只支持了protobuf
+    server_trpc.add_service(&impl_pb);            // 只需要改一个字母，就可以方便兼容不同协议
     server_thrift.add_service(&impl_thrift);      // thrift-binary协议只支持了thrift
 
     server_srpc.start(1412);
     server_srpc_http.start(8811);
     server_brpc.start(2020);
+    server_trpc.start(2021);
     server_thrift.start(9090);
     ....
 
