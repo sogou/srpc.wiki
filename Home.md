@@ -1,96 +1,98 @@
-# SRPC架构介绍 - Sogou基于Workflow的自研RPC框架
+[中文版Wiki](/docs/wiki.md)
 
-srpc是sogou内部自研的基于Workflow项目做的RPC生态项目，通过解析部分IDL(接口描述文件)和进行代码生成，实现了与workflow底层通信框架的对接和非常简洁的用户接口。
+# Overview of SRPC architecture - Workflow-based Sogou RPC framework
 
-srpc整体代码量大约1万行，内部使用多种泛型编程的方式，实现纵向解耦合、横向可扩展，核心使用同一套代码，架构十分精巧美丽。以下是架构设计思路详解。
+SRPC is a Workflow-based RPC developed by Sogou. It parses part of IDL (Interface Description File) and generates the code, offering a very simple user interface to integrate with the underlying communication framework of the Workflow.
 
-## 目录
+SRPC has around 10,000 code lines. It uses a variety of generic programming methods and achieves vertical decoupling and horizontal scalability. Its architecture is exquisite and beautiful, growing from the same core codes. This article explains the design considerations behind the architecture.
 
-**一、整体介绍**
+## Contents
 
-**二、接口描述、协议和通信层次介绍**
-1. 接口描述文件层
-2. RPC协议层
-3. 网络通信层
-4. 协议+网络通信结合
+**I. Overview**
 
-**三、架构层次介绍**
+**II. Interface description, protocol and communication layer**
 
-**四、代码生成**
-1. IDL原生接口
-2. srpc代码生成的接口
-3. srpc内部各网络协议
-4. service与server的n对m关系
+1. Interface description file layer
+2. RPC protocol layer
+3. Network communication layer
+4. Protocol + network communication
 
-**五、同步、异步、半同步接口，及打通workflow任务流**
-1. 异步接口
-2. 同步接口
-3. 半同步接口
-4. task接口
-5. 利用Context打通workflow任务流，以及异步server的做法
+**III. Overview of the architecture structure**
 
-**六、其他可以借用workflow做的事情**
+**IV. Code generation**
 
-**七、写在最后**
+1. Original IDL interface
+2. srpc code generation interface
+3. Network protocols within srpc
+4. Many-to-many relationship between services and servers
 
+** Synchronous, asynchronous, semi-synchronous interface, and integration with the task flow in the Workflow **
 
-## 一、整体介绍
+1. Asynchronous interface
+2. Synchronous interface
+3. Semi-synchronous interface
+4. Task interface
+5. How to use Context to open a task flow and start an asynchronous server
 
-作为一个RPC，srpc的定位很明确，是做多个层级的纵向拆解和横向解耦。层次包括：
+**VI. Other features in the Workflow**
 
-* **用户代码**（client的发送函数/server的函数实现）
-* **IDL序列化**（protobuf/thrift serialization）
-* **数据组织** （protobuf/thrift/json）
-* **压缩**（none/gzip/zlib/snappy/lz4）
-* **协议** （Sogou-std/Baidu-std/Thrift-framed/TRPC）
-* **通信** （TCP/HTTP）
+**VII. Final remark**
 
-以上各层级可以相互拼装，利用函数重载、派生子类实现父类接口和模版特化等多种多态方式，来实现内部使用同一套代码的高度复用，以后如果想架构升级，无论是中间再加一层、还是某层内横向添加一种内容都非常方便，整体设计比较精巧。
+## I. Overview
 
-且得益于workflow的性能，srpc本身的性能也很优异。srpc系统除了Sogou-std协议以外，同时实现了Baidu-std协议、Thrift-framed协议、腾讯的TRPC协议，同协议下与brpc系统和apache thrift系统进行了性能对比，吞吐性能领先，长尾性能与brpc各有优势但都比thrift强。
+As an RPC, SRPC clearly positions itself as the framework that achieves vertical disassembly and horizontal decoupling at multiple levels. It consists of the following layers:
 
-srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已经稳定使用一段时间，并以其简单的接口让小伙伴们可以快速开发，且协助业务性能带来好几倍的提升。
+* User code (implementation of the functions for clients’/servers’ features)
+* IDL serialization (protobuf/thrift serialization)
+* Data organization (protobuf/thrift/json)
+* Compression (none/gzip/zlib/snappy/lz4)
+* Protocol (Sogou-std/Baidu-std/Thrift-framed/TRPC)
+* Communication (TCP/HTTP)
 
-本篇主要是对srpc架构设计思路的阐述，建议开发者结合主页readme等文档一起参考。
+The above layers can be assembled with each other, and high level of code reuse are achieved internally through multiple polymorphic methods such as overloading and subclass derivation to implement the interfaces of the parent classes or template specialization. If you want to upgrade the architecture in the future, it is very convenient to add one layer in the middle or add some features horizontally within a certain layer. The overall design is relatively ingenious.
 
-## 二、 接口描述、协议和通信层次介绍
+Thanks to the performance of the Workflow, the performance of SRPC itself is also excellent. In addition to Sogou-std protocol, SRPC also implements Baidu-std protocol, Thrift-framed protocol and Tencent’s TRPC protocol. Under the same protocol, srpc has a leading throughput performance over brpc and apache thrift, and its long tail performance is on par with brpc but stronger than thrift.
 
-一般来说用户使用任何一种RPC，需要关心的是：``method``，``request``，``response``，以下会结合这三项来讲述如何和各层级打交道。
+srpc has been used stably for some time within Sogou and other developers after it became open-source. With its simple interface, you can not only gain fast development, but also boost your business performance by several times.
 
-刚才整体介绍里看到的层级很多，但是作为srpc的开发，需要知道的层级是以下三种：
+This article mainly explains the design considerations of SRPC architecture. Please read it together with the readme and other documents on the homepage.
+
+## II. Interface description, protocol and communication layer
+
+Generally, when you use an RPC, you should pay attention to:`method`, `request`, `response`.  The passages below explains how to use them in srpc.
+
+The above passages briefs several layers. As an srpc developer, you should understand the following three layers:
 
 <img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-1.1.1.png" width = "719" height = "520" alt="srpc_protocol_transport_hierarchy" align=center />
+### 1\. Interface description file layer
 
-### 1. 接口描述文件层
+From the left to the right, the figure shows the layers where you may use, order by their frequencies from the most to the least. If you have used some RPCs, you usually choose an existing IDL. Currently `protobuf` and `thrift` are used widely, and both are supported by srpc. For the two IDLs:
 
-如图从左到右，是用户接触得最多到最少的层次。我们作为一个已经使用了某种RPC的用户，一般会选择一种现有的IDL，目前小伙伴们用得比较多的是``protobuf``和``thrift``，这两种srpc都支持了。其中：
+* Thrift：IDL is parsed by yourself. When you use srpc, please DO NOT link to the library of thrift!
+* Protobuf: the definition of its service is parsed by yourself
 
-* thrift：IDL纯手工解析，用户使用srpc是不需要链thrift的库的 ！！！
-* protobuf：service的定义部分纯手工解析
+In your development, if you request a method, you populate the request with the data defined by one IDL, and receive the response defined by the same IDL.
 
-用户在写开发代码的时候，必定是请求一个method，拿着某种IDL填request，拿回同种IDL定义的response。
+**One IDL determines one service.**
 
-**一种IDL决定了一种service。**
+### 2\. RPC protocol layer
 
-### 2. RPC协议层
-
-中间那列是具体的协议，我们实现了``Sogou-std``，``Baidu-std``，``Thrift-framed``和``TRPC``，其中**Sogou-std**的协议如下：
+The middle column indicates the specific protocol. sprc has implemented `Sogou-std`, `Baidu-std`, `Thrift-framed` and `TRPC`. The protocol of Sogou-std is as follows:
 
 <img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-protocol.jpg" width = "719" height = "280" alt="srpc_protocol" align=center />
+The `service` name, `method` name and other information of the RPC will be populated in the `meta`. The third part is the complete IDL for the user: the detailed content in the `request`/`response`
 
-其中RPC的``service``名字和``method``名字等信息会的填到``meta``中，第三部分是完完整整的用户的IDL：具体的``request``/``response``的内容。
+### 3\. Network communication layer
 
-### 3. 网络通信层
+The above content, if it is sent out directly via TCP in binary, must be parsed by the server/client using the same protocol. However, if you want it language-neutral, the simplest way is to use the HTTP protocol. Therefore, the third column in the network communication, alongside TCP binary content, is HTTP.
 
-以上一片内容，如果直接二进制走TCP发出去，那么肯定要求对方要是相同协议的server/client才能解析。但是，如果我们希望跨语言，最简单的方式是借用HTTP协议，于是乎，我们的第三列网络通信，和TCP二进制内容并列的，是HTTP协议。
+### 4\. Protocol + network communication
 
-### 4. 协议+网络通信结合
+In theory, each of the items in the second column and each of the items in the third column can be combined together. When you send a message with a specific RPC protocol in the second column, you should specify the HTTP-related content. Instead of sending it in its own protocol, send it in HTTP. What is required in HTTP? **URL,** **header** and **body**.
 
-第二列和第三列理论上是可以两两结合的，只需要第二列的具体RPC协议在发送时，把HTTP相关的内容进行特化，不要按照自己的协议去发，而按照HTTP需要的形式去发。HTTP需要什么？**URL**，**header**和**body**。
+Append the `service`/`method` to the host in `URL`, and then put the content in the `meta` of the specific protocol one by one in the `header` of HTTP by the header key recognizable by HTTP. Finally, put the detailed `request`/`response` into the `body` of the HTTP and send it out.
 
-我们把``service``/``method``拼到``URL``的host后面，接下来把具体协议的``meta``的内容按照HTTP可以识别的header key一项一项填进``header``里。 最后把具体``request``/``response``作为HTTP的``body``填好，发送出去。
-
-我们除了HTTP + Baidu-std/TRPC没有实现，其他两两结合一共实现出了6种网络通信协议：
+Except HTTP+Baidu-std/TRPC, we have implemented six network communication protocols via such combination:
 
 * SRPCStd
 * SRPCHttp
@@ -99,39 +101,36 @@ srpc目前在搜狗公司内部和开源后业界一些开发者的团队中已�
 * ThriftBinaryFramed
 * ThriftBinaryHttp
 
-另外，为了更好地兼容HTTP用户，我们的body除了``protobuf``/``thrift``之外，还可以支持``json``，也就是说，client可以是任何语言，只要发一个带json的HTTP请求给server，server收到的依然是一个IDL结构体。
+In order to be more compatible with HTTP users, apart from `protobuf`/`thrift`, our body also support `json`. In other words, the client can use any language. If you send an HTTP request in JSON to the server, the server still receives an IDL structure.
 
-**一种网络通信协议决定了一种server/client/task。**
+**One network communication protocol determines one type of server/client/task.**
 
-## 三、架构层次介绍
+## III. Overview of architecture structure
 
-我们先看一下，把request通过method发送出去并处理response再回来的整件事情是怎么做的：
+Let's take a look at the process on how to send out the request through the method and handle the received response:
 
 <img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-2.png" width = "900" height = "520" alt="srpc_one_round" align=center />    
+In the above figure,
 
-       
-根据上图，
+you can clearly see the various layers mentioned at the beginning of the article, in which the compression layer, serialization layer and protocol layer are decoupled from each other, and the code implementation is very uniform. When you add any compression algorithm or IDL or protocol horizontally, it is not necessary to change the existing code.
 
-可以更清楚地看到文章开头提到的各个层级，其中压缩层、序列化层、协议层是互相解耦打通的，代码实现上非常统一，横向增加任何一种压缩算法或IDL或协议都不需要改动现有的代码～
+The principle behind the architecture design of srpc can be basically summarized as: constant decoupling.
 
-在做srpc的架构设计期间的工作基本可以总结为：不停地解耦。
-
-另外，作为一个通信框架，srpc为了支持外部服务的调用和可扩展的控制逻辑，对各个切面进行了**模块化插件**的设计。以server收消息到回复的一条线展开，模块化插件的架构图如下：
+In addition, as a communication framework, srpc has designed modular plug-ins for each layer in order to support the call of external services and extensible control logic. Expanding the process from receiving a message to sending a reply by a server, the modular plug-in architecture is shown as follows:
 
 <img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-4.1.png" width = "790" height = "280" alt="srpc_module" align=center />
-  
-插件如果需要使用，都提前需要注册，以做到不使用的模块无任何额外消耗。每个模块的内部实现都会把具体执行方式封装成一个任务，这是遵循workflow内部任务流的编程范式思想。
 
+If you want to use a plug-in, you need to register it  in advance, so as to ensure that no overhead is introduced by unused modules. The internal implementation of each module encapsulates the specific execution mode into a task, which follows the programming paradigm of the internal task flow in the Workflow.
 
-## 四、 代码生成
+## IV. Code generation
 
-可以看到上图中，有许多步骤是通过代码生成完成的。做rpc框架，因为用户要自定义自己的IDL结构体，对于网络上收到一片内存如何按照结构体定义的内容反射出来，并且为用户提供自定义结构体作为参数的接口，这些对于C++来说都是需要生成一部分代码来做的。理论上，如果依赖了protobuf和thrift，确实可以不用纯手工代码生成。
+You can see that many steps are completed by code generation in the above figure. Because users want to customize their IDL structure, an RPC framework must consider how to reflect a piece of memory received on the network according to the structure definition, and provide the interface with the custom structure as parameters. All these only requires to generate some codes for C++. Theoritically, if you rely on protobuf and thrift, you can really avoid manual code generation.
 
-因此这里给大家介绍一下我们为什么要代码生成。
+Now let’s see why we need code generation.
 
-### 1. IDL原生接口
+### 1\. Original IDL interface
 
-我们说过，对于一个protobuf的service定义，或者thrift的全部内容，我们都选择了代码生成。这里以protobuf为例：
+For the service definition in protobuf, or all the contents in thrift, we have used code generation. Take protobuf as an example:
 
 ```cpp
 message EchoRequest
@@ -150,29 +149,29 @@ service ExamplePB
 };
 ```
 
-其实pb本身只需要配上：
+Actually, for pb, you need only to match it with:
 
 ```cpp
 option cc_generic_services = true;
 ```
 
-就可以帮你生成具体service/method的接口了，但是protobuf本身不带网络通信功能，你需要基于这个接口做开发，但是我们可以看看pb这个原生接口，非常的复杂：
+Then it can generate the interface of the specific service/method, but protobuf itself does not have network communication function. You need to develop it based on this interface. The native interface of pb is very complicated:
 
 ```cpp
-// SERVER代码
+// SERVER 
 class ExamplePB : public ::PROTOBUF_NAMESPACE_ID::Service {  
  public:
-    // 这里是接口层，用户需要派生这个类，实现同名函数，在函数里写server的业务逻辑
+    // It is an interface. You should derive this class and override the function. Then put the businesss logic of the server in that function.
   virtual void Echo(::PROTOBUF_NAMESPACE_ID::RpcController* controller,
                        const ::example::EchoRequest* request,
                        ::example::EchoResponse* response,
                        ::google::protobuf::Closure* done);
 };
 
- // CLIENT代码
+ // CLIENT
 class ExamplePB_Stub : public ExamplePB { 
  public:
- // 发起RPC调用也需要知道controller和Closure done
+ // For RPC invocation, you still need the controller and Closure done
    void Echo(::PROTOBUF_NAMESPACE_ID::RpcController* controller,
                        const ::example::EchoRequest* request,
                        ::example::EchoResponse* response,
@@ -180,32 +179,33 @@ class ExamplePB_Stub : public ExamplePB {
 };
 ```
 
-google的风格就是喜欢把接口层和实现层区分开来，想要走protobuf默认的代码生成，就需要让用户也这样写``controller``和``closure``，这两者都是可以再做具体实现的，一般来说支持protobuf的RPC都是这样做的。但是，用户要看到这么多复杂的东西会很头疼，尤其是``controller``，明明有了client还要多学习一个结构，不太符合架构的审美。
+Google likes to separate the interface layer from the implementation layer. If you want to use protobuf's default code, you need to write `controller` and `closure`. Both of them can be implemented. Generally, RPC that supports protobuf does the same thing. However, it will be a headache for users to see so many complicated things. In particular, `controller` is not in line with the aesthetics of architecture as it requries users to learn one more structure with client.
 
-另外一点，response和controller的生命周期也是一个很confusing的东西，pb这种接口是需要让用户传入，用户来保证生命周期必须保持到异步请求结束，显然不太友好。
+On the other hand, the life cycle of response and controller is also very confusing. pb is an interface that requires you to pass the life cycle, and you should ensure that the life cycle must be kept until the end of asynchronous request, which is obviously not friendly.
 
-thrift的话就更不用说了，请求与连接本身结合太紧密，不利于我们自己做网络通信层。
+For thrift, the combination of the request and the connection itself is too tight, which is not friendly for you to implement your own network communication layer.
 
-### 2. srpc代码生成的接口
+### 2\. srpc code generation interface
 
-为了支持两种不同的IDL都可以顺利请求workflow，我们进行了代码生成，包括基本的``generator``->``parser``->``printer``，这部分风格代码比较C。需要编译完之后对IDL文件进行如下调用：
+In order to support two different IDL requests to Workflow, we use code generation, including basic `generator`->`parser`->`printer`.  The code style is similar to C. The IDL file needs to be compiled first. Then you can call them as follows:
 
 ```cpp
 srpc_generator [protobuf|thrift] [proto_file|thrift_file] out_dir
 ```
-具体文件生成到``xxx.srpc.h``中，还是拿刚才protobuf的例子，srpc生成出来的代码如下：
+
+The specific file is generated in `xxx.srpc.h`.  Take the previous protobuf as example. The code generated by srpc is as follows:
 
 ```cpp
-// SERVER代码
+// SERVER 
 class Service : public srpc::RPCService
 {
 public:
-    // 用户需要自行派生实现这个函数，与刚才pb生成的是对应的
+    // You should derive and implement this function. It correponds to the code generated for pb.
     virtual void Echo(EchoRequest *request, EchoResponse *response,
                       srpc::RPCContext *ctx) = 0;
 };
 
-// CLIENT代码
+// CLIENT 
 using EchoDone = std::function<void (EchoResponse *, srpc::RPCContext *)>;
 
 class SRPCClient : public srpc::SRPCClient 
@@ -215,12 +215,12 @@ public:
 };
 ```
 
-用户的接口使用起来就会非常简单，尤其是client的接口，其中``done``是我们的回调函数，而类似于controller这种**会话上下文信息**的东西，用户不想用的话可以选择性忽略。
+The interface will be very simple to use, especially the client interface, where `done` is our callback function, and you can ignore the session context information like controller if you do not want to use it.
 
-我们还模仿了thrift给生成了skeleton示例: ``server.xx_skeleton.cc``和``client.xx_skeleton.cc``，帮忙在main函数里构造了client和server以及service的派生，妈妈再也不用担心我连创建的步骤都搞错了。
+srpc also support to generate a skeleton, like thrift: `server.xx_skeleton.cc` and `client.xx_skeleton.cc` includes the client, the server and the service derivation in the main function, and you do not need to worry about the steps.
 
 ```cpp
-//以下是自动生成的代码server.pb_skeleton.cc
+//server.pb_skeleton.cc. The code below is generated automatically. 
 
 #include "xxxx.srpc.h"
 
@@ -229,19 +229,19 @@ class ExamplePBServiceImpl : public ::example::ExamplePB::Service
 public:
     void Echo(::example::EchoRequest *request, ::example::EchoResponse *response,
               srpc::RPCContext *ctx) override
-    { /* 收到请求后要做的事情，并填好回复;*/ }  
+    { /* The business logic after receiving the request. Populate the response here. */ }  
 };
 
 int main()
 {
-    // 1. 定义一个server
+    // 1. Define a server
     SRPCServer server;
 
-    // 2. 定义一个service，并加到server中
+    // 2. Define a service and put it into the server
     ExamplePBServiceImpl examplepb_impl;
     server.add_service(&examplepb_impl);
 
-    // 3. 把server启动起来
+    // 3. Start the server
     server.start(PORT);
     pause();
     server.stop();
@@ -249,12 +249,12 @@ int main()
 }
 ```
 
-### 3. srpc内部各网络协议
+### 3\. Network protocols within srpc
 
-这里可以顺理成章地给梳理通信层和协议层的配合了。我们继续看看``xxxx.srpc.h``这个文件，里边定义了好几种协议：
+Now let’s see the integration between communication layer and protocol layer. Let's continue to read `xxxx.srpc.h`, which defines several protocols:
 
 ```cpp
-// 由protobuf生成的代码
+// Code generated by protobuf
 class Service : public srpc::RPCService;
 class SRPCClient : public srpc::SRPCClient;
 class SRPCHttpClient : public srpc::SRPCHttpClient;
@@ -262,10 +262,10 @@ class BRPCClient : public srpc::BRPCClient;
 class TRPCClient : public srpc::TRPCClient;
 ```
 
-如果我们的IDL是thrift，那么会生成的xxxx.srpc.h就会有这些：
+If the IDL is thrift, the generated xxxx.srpc.h will have these items:
 
 ```cpp
-// 由thrift生成的代码
+// Code generated by thrift
 class Service : public srpc::RPCService;
 class SRPCClient : public srpc::SRPCClient;
 class SRPCHttpClient : public srpc::SRPCHttpClient;
@@ -273,17 +273,17 @@ class ThriftClient : public srpc::ThriftClient;
 class ThriftHttpClient : public srpc::ThriftHttpClient;
 ```
 
-可以看到，大家都是只有一个service，因为**service只与IDL相关**。
+You can see that each has only one service, because **service is only related to IDL.**
 
-然后对于不同的RPC协议（``SRPC``/``BRPC``/``Thrift``/``TRPC``），如果有配套的通信协议（``TCP``/``HTTP``）实现，那么就会有一个对应的client。
+Then, for different RPC protocols (`SRPC`/`BRPC`/`Thrift`/`TRPC`), if there is a matching communication protocol (`TCP`/`HTTP`), there will be a corresponding client.
 
-### 4. service与server的N对M关系
+### 4\. Many-to-many relationship between services and servers
 
-我们刚才介绍过，**一个IDL定义一个servcie，一个网络通信协议定义一个server**。然后srpc内部各层是可以互相组合的，这意味着：
+We learned that one IDL defines one service, and one network communication protocol defines one server. And the layers inside srpc can be combined with each other, which means:
 
-* 一个协议的server内可以添加多个service（这个不新鲜，除了部分rpc不可以，大部份人都是可以的）
-* 用户实现一个service的函数，**可以加到多个不同协议的server中**，都可以run起来；
-* 一个service的函数也可以同时支持服务TCP和HTTP了，业务逻辑复用非常方便～
+* Multiple services can be added to the server of one protocol (This is not new. Most rps support that)
+* You can implement one service function, which can be added to multiple servers for different protocols and all are runnable;
+* The function of a service can support both TCP and HTTP services, and it is very convenient to reuse the business logic.
 
 ```cpp
 int main()
@@ -294,16 +294,16 @@ int main()
     TRPCServer server_trpc;
     ThriftServer server_thrift;
 
-    ExampleServiceImpl impl_pb;                   // 使用pb作为接口的service
-    AnotherThriftServiceImpl impl_thrift;         // 使用thrift作为接口的service
+    ExampleServiceImpl impl_pb;                   // use pb as the interface service
+    AnotherThriftServiceImpl impl_thrift;         // use thrift as the interface service
 
-    server_srpc.add_service(&impl_pb);            // 只要协议本身支持这种IDL，就可以把这类service往里加
+    server_srpc.add_service(&impl_pb);            // you can add the service if the protocol supports its IDL
     server_srpc.add_service(&impl_thrift); 
-    server_srpc_http.add_service(&impl_pb);       // srpc还可以同时提供TCP和Http服务
+    server_srpc_http.add_service(&impl_pb);       // srpc supports both TCP and HTTP services
     server_srpc_http.add_service(&impl_thrift);
-    server_brpc.add_service(&impl_pb);            // baidu-std协议只支持了protobuf
-    server_trpc.add_service(&impl_pb);            // 只需要改一个字母，就可以方便兼容不同协议
-    server_thrift.add_service(&impl_thrift);      // thrift-binary协议只支持了thrift
+    server_brpc.add_service(&impl_pb);            // for baidu-std, support protobuf only
+    server_trpc.add_service(&impl_pb);            // change one character and be compatible with another protocol
+    server_thrift.add_service(&impl_thrift);      // for thrift-binary, support thrift only
 
     server_srpc.start(1412);
     server_srpc_http.start(8811);
@@ -316,21 +316,21 @@ int main()
 }
 ```
 
-## 五、同步、异步、半同步接口，及打通workflow任务流
+## V. Synchronous, asynchronous, semi-synchronous interface, and Workflow integration
 
-srpc提供了同步、半同步、异步的接口，其中异步接口是用来打通workflow任务流的关键。
+srpc provides synchronous, semi-synchronous and asynchronous interfaces, among which asynchronous interface is the key to integrate with the task flow in the Workflow.
 
-如果我们继续看生成代码，其中一个client为例，一个具体协议所定义出来的client所有的接口是这样的：
+If you continue to read the generated code, taking one client as an example, all interfaces of the client defined by a specific protocol are as follows:
 
 ```cpp
 class SRPCClient : public srpc::SRPCClient
 {
 public:
-    // 异步接口
+    // asynchronous interface
     void Echo(const EchoRequest *req, EchoDone done);
-    // 同步接口
+    // synchronous interface
     void Echo(const EchoRequest *req, EchoResponse *resp, srpc::RPCSyncContext *sync_ctx);
-    // 半同步接口
+    // semi-synchronous interface
     WFFuture<std::pair<EchoResponse, srpc::RPCSyncContext>> async_Echo(const EchoRequest *req);
 
 public:
@@ -338,35 +338,35 @@ public:
     SRPCClient(const struct srpc::RPCClientParams *params);
 
 public:
-    // 异步接口，用法与workflow其他task一致
+    // Asynchonous interface. Use it in the same way as other tasks in the Workflow
     srpc::SRPCClientTask *create_Echo_task(EchoDone done);
 };
 ```
 
-这几种接口，相当于是变着花样地使用这四种东西：``request``，``response``，``context``和``done``。
+These interfaces use `request`, `response`, `context` and `done` in a variety of ways:
 
-### 1. 异步接口
+### 1\. Asynchronous interface
 
-异步接口本身比较好理解，而且用户发请求时不用带着response的指针，也不用自己去保证它的生命周期了～刚才已经看过我们的回调函数``done``，是一个``std::function``，框架会在调用done的生成代码中创建一个response供用户使用。在skeleton代码中例子是这样的：
+Asynchronous interface is easy to understand, and you don't need to pass the pointer of response when making requests, and you don't need to guarantee the life cycle of them. The above passages show the callback function `done`, which is a `std::function`, and the framework will create a response in the generated code that calls `done`. The example in skeleton code is as follows:
 
 ```cpp
 static void echo_done(::example::EchoResponse *response, srpc::RPCContext *context)
 {
-    // 这个RPCContext可以拿到请求期间框架可以提供的状态
+    // Use this RPCContext to get the status provided by the framework during the request
 }
 ```
 
-### 2. 同步接口
+### 2\. Synchronous interface
 
-同步接口没有生命周期的问题，直接让用户操作``response``和``context``。
+Synchronous interface has no life cycle problem, so you can operate `response` and `context` directly.
 
-### 3. 半同步接口
+### 3\. Semi-synchronous interface
 
-半同步接口会返回一个**future**，这是Workflow内部封装的``WFFuture``，用法与``std::future``类似，需要等待的时候可以通过``get()``接口拿到结果，结果就是``response``和``context``。
+Semi-synchronous interface will return a future, which is a `WFFuture`encapsulated within Workflow. Its usage is similar to `std::future`. When you need to wait, you can get the result through the `get()` interface, and the result is `response` and `context`.
 
-### 4. task接口
+### 4\. Task interface
 
-其实异步接口，内部也是通过task接口实现的。这里可以看到，我们通过一个client创建task的方式：
+Actually, asynchronous interface is also implemented internally through the task interface. The following code demonstrate the way we create a task through a client:
 
 ```cpp
     srpc::SRPCClientTask * task = SRPCClient::create_Echo_task(done);
@@ -374,34 +374,34 @@ static void echo_done(::example::EchoResponse *response, srpc::RPCContext *conte
     task->start();
 ```
 
-这个方式，充分体现了workflow的**二级工厂概念**。srpc对于workflow来说就是几种特定的协议和一些额外的功能（比如用户IDL的序列化和压缩），所以在workflow实现一个带复杂功能的协议其实就是实现一个二级工厂。
+This way fully embodies the **secondary factory concept** of the Workflow. srpc involves a few specific protocols and some extra functions(such as serialization and compression of user IDL). The implementation of a protocol with complex functions in the Workflow is actually the implementation of a secondary factory.
 
-拿到``task``之后，需要填``request``并且**start**起来，这部分也是和workflow的做法一模一样的。
+After getting `task`, you need to populate the `request` and start it. This is exactly the same as the task in the Workflow.
 
-这个接口最重要的意义是在于: **我们通过client二级工厂创建出来的rpc，可以串到任何workflow的任务流图中，自动随流图执行被调起。**
+The most important thing of this interface is: **rpc created by the secondary factory in the client can be put into any task flow graph in the Workflow, and automatically run during the execution of the flow graph.**
 
-### 5. 利用Context打通workflow任务流，以及异步server的做法
+### 5\. How to use Context to open a task flow and start an asynchronous server
 
-我们在两个地方可以拿到``RPCContext``：
+You can get `RPCContext` in two places:
 
-* server实现service中的函数参数
-* client的done的参数
+* The parameters of the function implementation of the service in the server
+* The parameters of `done` in the client
 
-这个RPCContext的功能非常多，主要是以下三种：
+This RPCContext supports a lot of features, which are mainly of the following three types:
 
-1. server想要给当前这个response设置一些会话级（或者说task级）的信息的接口，比如压缩类型等；
-2. client拿到回复时，查看请求的状态和其他信息；
-3. 拿到series；
+1. providing interfaces for some session-level (or task-level) information for the current response on the server, such as compression types;
+2. checking the status and other information of the request when the client gets the reply;
+3. retrieving the series;
 
-拿series的接口如下：
+Take the interface of series as follows:
 
 ```cpp
 SeriesWork *get_series() const;
 ```
 
-因此，我们在server的函数实现中，就可以往这个``series``后串别的``task``从而实现**异步server**了（server的reply时机为此series上所有任务跑完），也可以在我作为client的回调函数里继续往任务流后面串其他workflow任务。这应该是和现有的其他RPC相比最简单的异步server实现方式了。
+In the implementation of the functions for a server, you can append other `task` to this `series` to realize an **asynchronous server** (the sever will reply after all tasks in the series are finished), or you can continue to append other Workflow tasks to the task flow in the callback function of the client. This should be the simplest asynchronous server implementation among all existing RPCs.
 
-再以刚才的service为例做异步server：
+To build an asynchronous server, take the previous service as an example:
 
 ```cpp
 class ExampleServiceImpl : public Example::Service
@@ -410,28 +410,26 @@ public:
     void Echo(EchoRequest *request, EchoResponse *response, RPCContext *ctx) override
     {
         auto *task = WFTaskFactory::create_timer_task(10, nullptr);
-        ctx->get_series()->push_back(task); // 此RPC的回复时机是这个task执行完，与workflow一致
+        ctx->get_series()->push_back(task); // The RPC replies after the task is finished, which is the same as other tasks in the Workflow
     }
 };
 ```
 
-### 六、其他可以借用workflow做的事情
+### VI. Other features in the Workflow
 
-以上可以看到，我们顺利地打通workflow，把rpc请求本身也都按照workflow的任务概念划分好了：``协议``、``请求``、``回复``。
+As you can see in the above passages, srpc successfully integrates with the Workflow, and the rpc request is divided according to the task concept of the Workflow: `protocol`, `request` and `response`.
 
-那么workflow还有什么功能我们可以用得到的呢？
+So what other features can we borrow from the Workflow?
 
-首先是**服务治理**。workflow的upstream是本进程内把一批机器绑定到一个域名下的upstream管理，自带多种方式的负载均衡和熔断恢复等机制，srpc的client都可以直接拿来用，一个client创建出来对应的是一个ip，或者一个带本地服务治理的集群。
+**Service governance**. The upstream in the Workflow manages a batch of machines as the upstream under the same domain name in the process, which provides various mechanisms such as load balancing and fuse recovery. srpc clients can use them directly. A client created in srpc may correspond to an IP or a cluster with local service governance.
 
-**Client和task其他层级的配置**。比如workflow的各种超时都可以用上，workflow的网络请求本身有重试次数，rpc默认配为0，有需要的话用户可以自行配置。
+**Configurations at Client and task levels**. For example, various timeouts in the Workflow can be used. The network request in the Workflow itself has retry times, and the default value in rpc is 0. You can configure it if necessary.
 
-**其他系统资源**。rpc只是网络相关，而workflow包含了如计算和异步文件IO等资源，这些在打通了任务流之后，都可以为srpc所用。
+**Other system resources**. rpc is only related to the network, while the Workflow contains the resources such as computation and asynchronous file IO, which can be used by srpc after the integration with the task flow.
 
-## 七、 写在最后
+## VII. Final remark
 
-随着srpc架构演进，使用到的泛型编程的方式有如下多种：
+With the evolution of srpc architecture, several generic programming methods are used, which are listed as follows:
 
 <img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-multi.png" width = "790" height = "380" alt="srpc_multi" align=center />
-
-架构设计中有些其他细节比如离散内存的管理、内存反射、模块化插件的具体做法暂时还不在本篇wiki中。srpc项目目前在服务层面上做一些拓展和调研，也在研究相关的生态项目。从用户使用和落地情况的良好反馈来看，我们非常有信心继续推进workflow与srpc的生态，建立起和大家一起学习一起进步的合作方式。
-
+Some details in architecture design, such as the management of discrete memory, memory reflection, and the specific practices of modular plug-ins, are not included in this wiki for the time being. Currently, we have made some expansion and research on the service level for the srpc project, and we are learning from related projects. From the favorable feedbacks of users and their implementation, we are very confident to promote the Workflow and srpc. We will work with you to learn and make progresses together.
