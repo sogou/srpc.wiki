@@ -26,7 +26,7 @@ SRPC has around 10,000 code lines. It uses a variety of generic programming meth
 3. Network protocols within srpc
 4. Many-to-many relationship between services and servers
 
-** Synchronous, asynchronous, semi-synchronous interface, and integration with the task flow in the Workflow **
+**V. Synchronous, asynchronous, semi-synchronous interface, and integration with the task flow in the Workflow**
 
 1. Asynchronous interface
 2. Synchronous interface
