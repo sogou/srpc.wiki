@@ -1,4 +1,4 @@
-[中文版Wiki](/docs/wiki.md)
+[中文版Wiki](/sogou/srpc/blob/master/docs/wiki.md)
 
 # Overview of SRPC architecture - Workflow-based Sogou RPC framework
 
