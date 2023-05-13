@@ -132,6 +132,12 @@ make install
 
 然后我们就可以愉快再试一下上述步骤了～
 
+小工具整体需要执行的命令与需要安装的依赖提前一览：
+
+<img src="https://raw.githubusercontent.com/wiki/holmes1412/holmes1412/srpc/srpc_tools_usages.png">
+
+
+
 ## 3. 一个脚手架项目包含的元素
 
 我们执行`tree`命令，查看这个项目里的文件结构。
