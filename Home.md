@@ -63,7 +63,7 @@ Generally, when you use an RPC, you should pay attention to:`method`, `request`,
 
 The above passages briefs several layers. As an srpc developer, you should understand the following three layers:
 
-<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-1.1.1.png" width = "719" height = "520" alt="srpc_protocol_transport_hierarchy" align=center />
+<img src="https://raw.githubusercontent.com/wiki/sogou/srpc/srpc-1.2.png" width = "719" height = "520" alt="srpc_protocol_transport_hierarchy" align=center />
 
 
 ### 1\. Interface description file layer
